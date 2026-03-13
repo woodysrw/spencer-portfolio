@@ -1,0 +1,1102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spencer Wood // Vector RevOps</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --orange: #E8611A;
+    --orange-dim: rgba(232, 97, 26, 0.55);
+    --orange-glow: rgba(232, 97, 26, 0.18);
+    --bg: #08080a;
+    --bg2: #0e0e12;
+    --bg3: #15151b;
+    --text: #e8e0d0;
+    --text-dim: #6a6458;
+    --green: #39ff6a;
+    --green-dim: rgba(57, 255, 106, 0.15);
+    --border: rgba(232, 97, 26, 0.22);
+    --border-hover: rgba(232, 97, 26, 0.65);
+    --scanline: rgba(0,0,0,0.12);
+    --pixel: 2px;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { image-rendering: pixelated; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+    cursor: crosshair;
+  }
+  /* CRT scanline overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background:
+      repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 3px,
+        var(--scanline) 3px,
+        var(--scanline) 4px
+      );
+    pointer-events: none;
+    z-index: 9999;
+    opacity: 0.45;
+  }
+  /* Pixel grid */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(232,97,26,0.04) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(232,97,26,0.04) 1px, transparent 1px);
+    background-size: 8px 8px;
+    pointer-events: none;
+    z-index: 0;
+  }
+  /* ============ PIXEL-BORDER MIXIN ============ */
+  .px-box {
+    outline: var(--pixel) solid var(--border);
+    outline-offset: var(--pixel);
+    box-shadow:
+      inset 0 0 0 var(--pixel) var(--bg),
+      var(--pixel) var(--pixel) 0 0 rgba(0,0,0,0.6);
+  }
+  .px-box:hover {
+    outline-color: var(--border-hover);
+    box-shadow:
+      inset 0 0 0 var(--pixel) var(--bg),
+      var(--pixel) var(--pixel) 0 0 rgba(0,0,0,0.6),
+      0 0 24px rgba(232,97,26,0.12);
+  }
+  /* ============ BOOT SCREEN ============ */
+  #boot {
+    position: fixed;
+    inset: 0;
+    background: var(--bg);
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    gap: 14px;
+    animation: bootFade 0.4s ease 3.0s forwards;
+  }
+  @keyframes bootFade { to { opacity: 0; pointer-events: none; } }
+  .boot-sprite {
+    width: 48px;
+    height: 48px;
+    margin-bottom: 20px;
+    position: relative;
+  }
+  .boot-sprite svg { width: 100%; height: 100%; image-rendering: pixelated; }
+  .boot-line {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 9px;
+    color: var(--orange);
+    opacity: 0;
+    animation: bootAppear 0.05s ease forwards;
+    letter-spacing: 0.05em;
+    line-height: 1.8;
+  }
+  .boot-line:nth-child(2) { animation-delay: 0.3s; }
+  .boot-line:nth-child(3) { animation-delay: 0.7s; }
+  .boot-line:nth-child(4) { animation-delay: 1.1s; }
+  .boot-line:nth-child(5) { animation-delay: 1.5s; color: var(--green); }
+  .boot-line:nth-child(6) { animation-delay: 1.9s; color: var(--text-dim); font-size: 7px; }
+  @keyframes bootAppear { to { opacity: 1; } }
+  .boot-bar {
+    width: 240px;
+    height: 10px;
+    background: var(--bg2);
+    outline: var(--pixel) solid var(--border);
+    margin-top: 12px;
+    opacity: 0;
+    animation: bootAppear 0.05s ease 2.2s forwards;
+    overflow: hidden;
+  }
+  .boot-bar-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--orange);
+    animation: fillBar 0.6s steps(10, end) 2.2s forwards;
+  }
+  @keyframes fillBar { to { width: 100%; } }
+  /* ============ LAYOUT ============ */
+  .container {
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 0 20px;
+    position: relative;
+    z-index: 2;
+  }
+  /* ============ HEADER ============ */
+  header {
+    padding: 56px 0 32px;
+    opacity: 0;
+    animation: fadeUp 0.5s ease 3.3s forwards;
+  }
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  /* top row HUD bar */
+  .hud-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 28px;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 8px;
+    letter-spacing: 0.08em;
+    color: var(--orange);
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .hud-bar .life-dots {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .life-dot {
+    width: 8px;
+    height: 8px;
+    background: var(--orange);
+    display: inline-block;
+    image-rendering: pixelated;
+    clip-path: polygon(50% 0%, 100% 25%, 100% 75%, 50% 100%, 0% 75%, 0% 25%);
+    animation: lifePulse 3s ease-in-out infinite;
+  }
+  .life-dot:nth-child(2) { animation-delay: 0.4s; }
+  .life-dot:nth-child(3) { animation-delay: 0.8s; }
+  @keyframes lifePulse { 0%,100%{opacity:1;} 50%{opacity:0.4;} }
+  /* score counter */
+  .score-block { text-align: right; }
+  .score-label { font-size: 7px; color: var(--text-dim); display: block; margin-bottom: 4px; }
+  .score-val { color: var(--green); font-size: 10px; }
+  /* ============ HERO NAME ============ */
+  .hero-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 24px;
+    margin-bottom: 12px;
+  }
+  .hero-name {
+    font-family: 'VT323', monospace;
+    font-size: clamp(72px, 12vw, 120px);
+    line-height: 0.88;
+    letter-spacing: -0.01em;
+    color: var(--text);
+    position: relative;
+  }
+  .hero-name span {
+    color: var(--orange);
+    display: block;
+    /* pixel drop shadow in orange */
+    text-shadow:
+      3px 0 0 rgba(232,97,26,0.4),
+      0 3px 0 rgba(232,97,26,0.2),
+      3px 3px 0 rgba(232,97,26,0.2),
+      6px 6px 0 rgba(0,0,0,0.5);
+  }
+  /* text shadow on name */
+  .hero-name:not(span) {
+    text-shadow:
+      3px 3px 0 rgba(0,0,0,0.6),
+      6px 6px 0 rgba(0,0,0,0.3);
+  }
+  /* Hero right panel */
+  .hero-panel {
+    background: var(--bg2);
+    border: var(--pixel) solid var(--border);
+    padding: 18px 20px;
+    flex-shrink: 0;
+    max-width: 240px;
+    position: relative;
+  }
+  /* pixel corner decorations */
+  .hero-panel::before, .hero-panel::after {
+    content: '';
+    position: absolute;
+    width: 8px;
+    height: 8px;
+    background: var(--orange);
+  }
+  .hero-panel::before { top: -2px; left: -2px; }
+  .hero-panel::after { bottom: -2px; right: -2px; }
+  .status-badge {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 8px;
+    color: var(--green);
+    margin-bottom: 14px;
+    padding-bottom: 12px;
+    border-bottom: var(--pixel) solid var(--border);
+  }
+  .status-pixel {
+    width: 10px;
+    height: 10px;
+    background: var(--green);
+    flex-shrink: 0;
+    animation: pixelBlink 1.4s steps(1, end) infinite;
+  }
+  @keyframes pixelBlink { 0%,49%{opacity:1;} 50%,100%{opacity:0;} }
+  .hero-sub {
+    font-family: 'VT323', monospace;
+    font-size: 16px;
+    color: var(--text-dim);
+    line-height: 1.5;
+    margin-bottom: 14px;
+  }
+  .hero-links {
+    display: flex;
+    gap: 6px;
+    flex-direction: column;
+  }
+  .btn {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 8px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 9px 14px;
+    border: var(--pixel) solid var(--orange);
+    color: var(--orange);
+    background: transparent;
+    cursor: pointer;
+    text-decoration: none;
+    transition: all 0.08s steps(1, end);
+    display: block;
+    text-align: center;
+    position: relative;
+  }
+  .btn::after {
+    content: '';
+    position: absolute;
+    bottom: -4px;
+    right: -4px;
+    width: 100%;
+    height: 100%;
+    background: rgba(232,97,26,0.25);
+    z-index: -1;
+    transition: all 0.08s steps(1, end);
+  }
+  .btn:hover {
+    background: var(--orange);
+    color: var(--bg);
+    transform: translate(-2px, -2px);
+  }
+  .btn:hover::after {
+    transform: translate(4px, 4px);
+  }
+  .btn-ghost {
+    border-color: var(--border);
+    color: var(--text-dim);
+  }
+  .btn-ghost::after { background: rgba(106,100,88,0.15); }
+  .btn-ghost:hover { background: var(--text-dim); color: var(--bg); border-color: var(--text-dim); }
+  /* ============ DIVIDER ============ */
+  .divider {
+    height: var(--pixel);
+    background: repeating-linear-gradient(90deg, var(--orange) 0px, var(--orange) 8px, transparent 8px, transparent 12px);
+    margin: 8px 0 40px;
+    opacity: 0.5;
+  }
+  /* ============ SECTION LABEL ============ */
+  .section-label {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 8px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--orange);
+    margin-bottom: 20px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .section-label .label-arrow {
+    color: var(--green);
+  }
+  .section-label::after {
+    content: '';
+    flex: 1;
+    height: var(--pixel);
+    background: repeating-linear-gradient(90deg, var(--border) 0px, var(--border) 4px, transparent 4px, transparent 6px);
+  }
+  /* ============ COMPETENCY GRID ============ */
+  .grid-section {
+    margin-bottom: 56px;
+    opacity: 0;
+    animation: fadeUp 0.5s ease 3.5s forwards;
+  }
+  .competency-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+  }
+  .tile {
+    position: relative;
+    background: var(--bg2);
+    border: var(--pixel) solid var(--border);
+    min-height: 260px;
+    overflow: hidden;
+    cursor: default;
+    transition: border-color 0.08s steps(1, end);
+  }
+  .tile:hover {
+    border-color: var(--border-hover);
+    z-index: 10;
+    box-shadow: 0 0 20px rgba(232,97,26,0.1), inset 0 0 0 var(--pixel) rgba(232,97,26,0.08);
+  }
+  /* animated pixel corner on hover */
+  .tile::before, .tile::after {
+    content: '';
+    position: absolute;
+    width: 0;
+    height: 0;
+    transition: width 0.12s steps(3, end), height 0.12s steps(3, end);
+    z-index: 10;
+  }
+  .tile::before {
+    top: 0; left: 0;
+    border-top: 0px solid var(--orange);
+    border-left: 0px solid var(--orange);
+  }
+  .tile::after {
+    bottom: 0; right: 0;
+    border-bottom: 0px solid var(--orange);
+    border-right: 0px solid var(--orange);
+  }
+  .tile:hover::before {
+    border-top-width: 3px;
+    border-left-width: 3px;
+    width: 18px;
+    height: 18px;
+  }
+  .tile:hover::after {
+    border-bottom-width: 3px;
+    border-right-width: 3px;
+    width: 18px;
+    height: 18px;
+  }
+  /* tile number tag */
+  .tile-front {
+    position: absolute;
+    inset: 0;
+    padding: 18px 14px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+  }
+  .tile:hover .tile-front {
+    opacity: 0;
+    transform: translateY(-10px);
+    pointer-events: none;
+  }
+  .tile-num {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 7px;
+    color: var(--orange);
+    opacity: 0.6;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .tile-num::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+  .tile-name {
+    font-family: 'VT323', monospace;
+    font-size: 28px;
+    color: var(--text);
+    line-height: 1.05;
+    margin-bottom: 10px;
+  }
+  .tile-tag {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 7px;
+    color: var(--orange);
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    display: inline-block;
+    align-self: flex-start;
+    letter-spacing: 0.04em;
+    background: rgba(232,97,26,0.06);
+  }
+  /* TILE BACK */
+  .tile-back {
+    position: absolute;
+    inset: 0;
+    padding: 14px 14px 12px;
+    background: var(--bg3);
+    display: flex;
+    flex-direction: column;
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity 0.2s ease 0.04s, transform 0.2s ease 0.04s;
+    pointer-events: none;
+    border-top: 3px solid var(--orange);
+    overflow: hidden;
+  }
+  .tile:hover .tile-back {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+  }
+  .tile-back-label {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 7px;
+    color: var(--orange);
+    letter-spacing: 0.1em;
+    margin-bottom: 8px;
+    flex-shrink: 0;
+  }
+  .tile-back-body {
+    font-family: 'VT323', monospace;
+    font-size: 15px;
+    color: var(--text-dim);
+    line-height: 1.4;
+    flex: 1;
+    overflow: hidden;
+  }
+  .tile-back-body strong {
+    color: var(--text);
+    font-style: normal;
+  }
+  .tile-back-proof {
+    margin-top: 8px;
+    font-family: 'Press Start 2P', monospace;
+    font-size: 6px;
+    color: var(--orange);
+    opacity: 0.65;
+    line-height: 1.8;
+    padding-top: 8px;
+    border-top: 1px solid var(--border);
+    letter-spacing: 0.04em;
+    flex-shrink: 0;
+  }
+  /* ============ STAT ROW ============ */
+  .stat-row {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    margin-bottom: 56px;
+    opacity: 0;
+    animation: fadeUp 0.5s ease 3.6s forwards;
+  }
+  .stat-card {
+    background: var(--bg2);
+    border: var(--pixel) solid var(--border);
+    padding: 18px 16px;
+    position: relative;
+    overflow: hidden;
+  }
+  .stat-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: var(--orange);
+    opacity: 0.5;
+  }
+  .stat-val {
+    font-family: 'VT323', monospace;
+    font-size: 42px;
+    color: var(--orange);
+    line-height: 1;
+    margin-bottom: 6px;
+  }
+  .stat-label {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 6px;
+    color: var(--text-dim);
+    letter-spacing: 0.08em;
+    line-height: 1.6;
+    text-transform: uppercase;
+  }
+  /* ============ LOOM SECTION ============ */
+  .loom-section {
+    margin-bottom: 56px;
+    opacity: 0;
+    animation: fadeUp 0.5s ease 3.7s forwards;
+  }
+  .loom-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4px;
+  }
+  .loom-card {
+    background: var(--bg2);
+    border: var(--pixel) solid var(--border);
+    overflow: hidden;
+    transition: border-color 0.08s steps(1,end);
+  }
+  .loom-card:hover { border-color: var(--border-hover); }
+  .loom-embed {
+    width: 100%;
+    aspect-ratio: 16/9;
+    border: none;
+    display: block;
+    background: var(--bg3);
+  }
+  .loom-placeholder {
+    width: 100%;
+    aspect-ratio: 16/9;
+    background: var(--bg3);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    position: relative;
+    border-bottom: var(--pixel) solid var(--border);
+  }
+  /* pixel play button */
+  .loom-play {
+    width: 44px;
+    height: 44px;
+    border: var(--pixel) solid var(--orange);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0.45;
+    position: relative;
+    image-rendering: pixelated;
+  }
+  .loom-play::after {
+    content: '';
+    width: 0; height: 0;
+    border-top: 10px solid transparent;
+    border-bottom: 10px solid transparent;
+    border-left: 16px solid var(--orange);
+    margin-left: 4px;
+  }
+  .loom-placeholder-text {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 7px;
+    color: var(--text-dim);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  /* scanline overlay on placeholder */
+  .loom-placeholder::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.08) 2px, rgba(0,0,0,0.08) 4px);
+    pointer-events: none;
+  }
+  .loom-meta {
+    padding: 14px 16px;
+  }
+  .loom-title {
+    font-family: 'VT323', monospace;
+    font-size: 20px;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+  .loom-desc {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 7px;
+    color: var(--text-dim);
+    letter-spacing: 0.04em;
+    line-height: 1.7;
+  }
+  /* ============ FOOTER ============ */
+  footer {
+    padding: 28px 0 52px;
+    opacity: 0;
+    animation: fadeUp 0.5s ease 3.8s forwards;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 16px;
+    border-top: var(--pixel) solid var(--border);
+    position: relative;
+  }
+  footer::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 1px;
+    background: repeating-linear-gradient(90deg, var(--orange) 0px, var(--orange) 6px, transparent 6px, transparent 10px);
+    opacity: 0.3;
+    margin-top: 2px;
+  }
+  .footer-left {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 8px;
+    color: var(--text-dim);
+    line-height: 2;
+  }
+  .footer-left a { color: var(--orange); text-decoration: none; }
+  .footer-insert {
+    font-family: 'VT323', monospace;
+    font-size: 20px;
+    color: var(--text-dim);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .coin {
+    width: 18px; height: 18px;
+    border: 2px solid var(--text-dim);
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+  }
+  .blink { animation: pixelBlink 1.2s steps(1, end) infinite; }
+  /* ============ LIVE SCORE ============ */
+  .live-score-block {
+    margin-top: 10px;
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .live-score-label {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 8px;
+    color: var(--text-dim);
+    letter-spacing: 0.15em;
+  }
+  .live-score-val {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 22px;
+    color: var(--orange);
+    letter-spacing: 0.06em;
+    transition: color 0.08s steps(1, end);
+    text-shadow: 3px 3px 0 rgba(232,97,26,0.25);
+  }
+  .live-score-val.flash {
+    color: var(--green);
+    text-shadow: 3px 3px 0 rgba(57,255,106,0.25);
+  }
+  .live-score-event {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 7px;
+    color: var(--green);
+    opacity: 0;
+    transform: translateY(0px);
+    transition: opacity 0.1s steps(1,end), transform 0.15s ease;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+  .live-score-event.show {
+    opacity: 1;
+    transform: translateY(-4px);
+  }
+  /* ============ RESPONSIVE ============ */
+  @media (max-width: 780px) {
+    .competency-grid { grid-template-columns: repeat(2, 1fr); }
+    .loom-grid { grid-template-columns: 1fr; }
+    .stat-row { grid-template-columns: repeat(2, 1fr); }
+    .hero-row { flex-direction: column; }
+    .hero-panel { max-width: 100%; }
+  }
+  @media (max-width: 480px) {
+    .competency-grid { grid-template-columns: 1fr; }
+    .stat-row { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<!-- ======= BOOT SCREEN ======= -->
+<div id="boot">
+  <!-- pixel character sprite (hand-drawn 16x16 in SVG) -->
+  <div class="boot-sprite">
+    <svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg" fill="#E8611A">
+      <rect x="6" y="0" width="4" height="2"/>
+      <rect x="5" y="2" width="6" height="4"/>
+      <rect x="4" y="3" width="1" height="2"/>
+      <rect x="11" y="3" width="1" height="2"/>
+      <rect x="6" y="6" width="4" height="2"/>
+      <rect x="5" y="8" width="6" height="4"/>
+      <rect x="3" y="9" width="2" height="3"/>
+      <rect x="11" y="9" width="2" height="3"/>
+      <rect x="4" y="13" width="3" height="2"/>
+      <rect x="9" y="13" width="3" height="2"/>
+      <rect x="6" y="2" width="1" height="1" fill="#08080a"/>
+      <rect x="9" y="2" width="1" height="1" fill="#08080a"/>
+    </svg>
+  </div>
+  <div class="boot-line">GTM STACK CONSOLE v2.0</div>
+  <div class="boot-line">MAPPING VECTOR REQUIREMENTS</div>
+  <div class="boot-line">RENDERING COMPETENCY MATRIX</div>
+  <div class="boot-line">LOADING PROOF OF WORK DATA</div>
+  <div class="boot-line">► READY. HOVER TO INSPECT.</div>
+  <div class="boot-line">// SPENCER WOOD · REVOPS · 2025</div>
+  <div class="boot-bar"><div class="boot-bar-fill"></div></div>
+</div>
+<!-- ======= MAIN ======= -->
+<div class="container">
+  <header>
+    <!-- HUD BAR -->
+    <div class="hud-bar">
+      <div style="display:flex;align-items:center;gap:12px;">
+        <span>LIVES</span>
+        <div class="life-dots">
+          <div class="life-dot"></div>
+          <div class="life-dot"></div>
+          <div class="life-dot"></div>
+        </div>
+      </div>
+      <div style="font-family:'Press Start 2P',monospace;font-size:9px;letter-spacing:0.1em;">
+        REVOPS_DASHBOARD <span class="blink">█</span>
+      </div>
+      <div class="score-block">
+        <span class="score-label">HIGH SCORE</span>
+        <span class="score-val">000137</span>
+      </div>
+    </div>
+    <!-- HERO -->
+    <div class="hero-row">
+      <div>
+        <div class="hero-name">Spencer<span>Wood</span></div>
+        <div class="live-score-block">
+          <div class="live-score-label">SCORE</div>
+          <div class="live-score-val" id="liveScore">000000</div>
+          <div class="live-score-event" id="scoreEvent">&nbsp;</div>
+        </div>
+      </div>
+      <div class="hero-panel">
+        <div class="status-badge">
+          <div class="status-pixel"></div>
+          OPEN TO WORK
+        </div>
+        <div class="hero-sub">
+          Hover each tile to inspect proof.<br>
+          Resume attached. Stack visible.
+        </div>
+        <div class="hero-links">
+          <a href="mailto:woodspe0@gmail.com" class="btn">✉ EMAIL ME</a>
+          <a href="https://linkedin.com/in/woodspebrand" target="_blank" class="btn btn-ghost">↗ LINKEDIN</a>
+        </div>
+      </div>
+    </div>
+  </header>
+  <div class="divider"></div>
+  <!-- STAT ROW -->
+  <div class="stat-row">
+    <div class="stat-card">
+      <div class="stat-val">4+</div>
+      <div class="stat-label">YRS REVOPS<br>EXPERIENCE</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-val">9</div>
+      <div class="stat-label">CORE STACK<br>COMPETENCIES</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-val">3</div>
+      <div class="stat-label">PLATFORMS<br>FULLY OWNED</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-val">∞</div>
+      <div class="stat-label">WORKFLOWS<br>AUTOMATED</div>
+    </div>
+  </div>
+  <!-- COMPETENCY MATRIX -->
+  <div class="grid-section">
+    <div class="section-label"><span class="label-arrow">►</span> CORE COMPETENCIES // MAPPED TO ROLE</div>
+    <div class="competency-grid">
+      <!-- TILE 1 -->
+      <div class="tile">
+        <div class="tile-front">
+          <div>
+            <div class="tile-num">01 // CRM + MARTECH</div>
+            <div class="tile-name">HubSpot<br>Full Stack</div>
+          </div>
+          <div class="tile-tag">PRIMARY OWNER</div>
+        </div>
+        <div class="tile-back">
+          <div class="tile-back-label">01 // HUBSPOT</div>
+          <div class="tile-back-body">
+            Primary owner of <strong>HubSpot</strong> across marketing and sales at Motivosity. Built lead intake from web forms through <strong>rep routing</strong> and <strong>pipeline reporting</strong>. Later built the full outbound infrastructure when they hired their first outbound team. Comfortable across all objects: <strong>leads, contacts, companies, deals</strong>. Good eye for finding breaks in the process.
+          </div>
+          <div class="tile-back-proof">→ MKT PRO · SALES ENT · OPS ENT<br>→ WORKFLOWS · PIPELINES</div>
+        </div>
+      </div>
+      <!-- TILE 2 -->
+      <div class="tile">
+        <div class="tile-front">
+          <div>
+            <div class="tile-num">02 // ROUTING + DATA</div>
+            <div class="tile-name">Lead Routing<br>& Enrichment</div>
+          </div>
+          <div class="tile-tag">IMPLEMENTED + OWNED</div>
+        </div>
+        <div class="tile-back">
+          <div class="tile-back-label">02 // ROUTING + ENRICHMENT</div>
+          <div class="tile-back-body">
+            Built routing from scratch. Started with <strong>SMB vs. enterprise</strong> by company size, then expanded to <strong>geographic territories</strong> across East, Midwest, and West. Used <strong>ZoomInfo FormComplete</strong> for form enrichment and <strong>Insycle</strong> for deduplication before anything hit a rep.
+          </div>
+          <div class="tile-back-proof">→ ZOOMINFO FORMCOMPLETE<br>→ INSYCLE · TERRITORY ROUTING</div>
+        </div>
+      </div>
+      <!-- TILE 3 -->
+      <div class="tile">
+        <div class="tile-front">
+          <div>
+            <div class="tile-num">03 // COLD EMAIL + CADENCES</div>
+            <div class="tile-name">Outbound<br>Execution</div>
+          </div>
+          <div class="tile-tag">BUILT FROM ZERO</div>
+        </div>
+        <div class="tile-back">
+          <div class="tile-back-label">03 // OUTBOUND</div>
+          <div class="tile-back-body">
+            Built Motivosity's outbound infrastructure from zero. Task workspaces, <strong>sequences</strong>, all in <strong>HubSpot</strong>. Ran a closed-lost reactivation campaign using <strong>Clay</strong> to source LinkedIn profiles, generate personalized messages, and push back into HubSpot. Familiar with <strong>Instantly.ai</strong>.
+          </div>
+          <div class="tile-back-proof">→ HUBSPOT SEQUENCES · CLAY<br>→ CLOSED-LOST CAMPAIGNS</div>
+        </div>
+      </div>
+      <!-- TILE 4 -->
+      <div class="tile">
+        <div class="tile-front">
+          <div>
+            <div class="tile-num">04 // ZAPIER + MAKE + GAS</div>
+            <div class="tile-name">Integrations<br>& Automation</div>
+          </div>
+          <div class="tile-tag">BUILDER</div>
+        </div>
+        <div class="tile-back">
+          <div class="tile-back-label">04 // AUTOMATION</div>
+          <div class="tile-back-body">
+            Used <strong>Zapier</strong> to sync CRM data into <strong>Google + Meta Ads</strong> for model training. Built a <strong>Make</strong> workflow that QAs emails via LLM through Slack. Used <strong>Google Apps Script</strong> to automate email templating. Currently building a <strong>Make + Marketo API</strong> flow for automated list cleaning.
+          </div>
+          <div class="tile-back-proof">→ ZAPIER · MAKE · GAS<br>→ RELAY.APP · MARKETO API</div>
+        </div>
+      </div>
+      <!-- TILE 5 -->
+      <div class="tile">
+        <div class="tile-front">
+          <div>
+            <div class="tile-num">05 // ARR · CAC · PIPELINE</div>
+            <div class="tile-name">Revenue<br>Reporting</div>
+          </div>
+          <div class="tile-tag">SOLE ANALYST</div>
+        </div>
+        <div class="tile-back">
+          <div class="tile-back-label">05 // REPORTING</div>
+          <div class="tile-back-body">
+            Sole marketing analyst at Motivosity. Owned the monthly exec deck. Reported on leads, pipeline, <strong>CAC, CAC ratio, and payback period</strong>. Used <strong>HubSpot</strong> for marketing metrics and <strong>Drivetrain</strong> to connect data sources. Solid grasp of <strong>ARR, MRR, churn</strong> and sub revenue models.
+          </div>
+          <div class="tile-back-proof">→ HUBSPOT · DRIVETRAIN<br>→ CAC · PAYBACK · EXEC DECK</div>
+        </div>
+      </div>
+      <!-- TILE 6 -->
+      <div class="tile">
+        <div class="tile-front">
+          <div>
+            <div class="tile-num">06 // PIPELINE ATTRIBUTION</div>
+            <div class="tile-name">Attribution<br>& Analytics</div>
+          </div>
+          <div class="tile-tag">NUMBERS-INFORMED</div>
+        </div>
+        <div class="tile-back">
+          <div class="tile-back-label">06 // ATTRIBUTION</div>
+          <div class="tile-back-body">
+            Built Motivosity's attribution model in stages. Started with <strong>first-touch + influenced pipeline</strong>. Added <strong>first/last touch</strong> as the team matured. Built a self-reported layer into the <strong>lead object</strong> via a "how did you hear about us" field on forms.
+          </div>
+          <div class="tile-back-proof">→ FIRST-TOUCH · LAST-TOUCH<br>→ INFLUENCED · SELF-REPORTED</div>
+        </div>
+      </div>
+      <!-- TILE 7 -->
+      <div class="tile">
+        <div class="tile-front">
+          <div>
+            <div class="tile-num">07 // NEW TOOLS + ROLLOUTS</div>
+            <div class="tile-name">Tech<br>Onboarding</div>
+          </div>
+          <div class="tile-tag">QUICK STUDY</div>
+        </div>
+        <div class="tile-back">
+          <div class="tile-back-label">07 // TECH ONBOARDING</div>
+          <div class="tile-back-body">
+            Introduced <strong>Clay.com</strong> at Motivosity. Implemented <strong>ZoomInfo</strong>, managed <strong>Insycle</strong>. Brought in <strong>Goldcast</strong> as the webinar platform at BambooHR. Rolled out <strong>Drivetrain</strong> for connected revenue reporting. Good at getting tools talking to each other including integrations not in the docs.
+          </div>
+          <div class="tile-back-proof">→ CLAY · ZOOMINFO · GOLDCAST<br>→ DRIVETRAIN · INSYCLE</div>
+        </div>
+      </div>
+      <!-- TILE 8 -->
+      <div class="tile">
+        <div class="tile-front">
+          <div>
+            <div class="tile-num">08 // CLAUDE + AI OPS</div>
+            <div class="tile-name">AI in the<br>Workflow</div>
+          </div>
+          <div class="tile-tag">BUILDING WITH IT</div>
+        </div>
+        <div class="tile-back">
+          <div class="tile-back-label">08 // AI TOOLING</div>
+          <div class="tile-back-body">
+            Day-to-day stack: <strong>Claude Code</strong> + <strong>Relay</strong> for actual builds. <strong>Google Apps Script</strong> with AI-assisted logic. <strong>iPhone Shortcuts</strong> for lightweight personal automation. On the <strong>AI Marketing Council</strong> at BambooHR. When something can be automated, I build it. This page is one example.
+          </div>
+          <div class="tile-back-proof">→ CLAUDE CODE · RELAY<br>→ MAKE + LLM · AI COUNCIL</div>
+        </div>
+      </div>
+      <!-- TILE 9 -->
+      <div class="tile">
+        <div class="tile-front">
+          <div>
+            <div class="tile-num">09 // MAINTENANCE + TRIAGE</div>
+            <div class="tile-name">Stack<br>Ownership</div>
+          </div>
+          <div class="tile-tag">FULL ACCOUNTABILITY</div>
+        </div>
+        <div class="tile-back">
+          <div class="tile-back-label">09 // STACK OWNERSHIP</div>
+          <div class="tile-back-body">
+            Hops in when things break. <strong>Gift card automations</strong>, <strong>email workflows</strong>, <strong>API integrations</strong>. Can dive into contact records to find what went wrong and fix it. Trained the <strong>custom GPTs</strong> we use internally. Detail-oriented about keeping integrations healthy. Not just setup — maintenance too.
+          </div>
+          <div class="tile-back-proof">→ MARKETO · POSTAL · GOLDCAST<br>→ CUSTOM GPTS · API INTEGRATIONS</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- LOOM WALKTHROUGHS -->
+  <div class="loom-section">
+    <div class="section-label"><span class="label-arrow">►</span> PROJECT WALKTHROUGHS // LOOM</div>
+    <div class="loom-grid">
+      <div class="loom-card">
+        <div class="loom-placeholder">
+          <div class="loom-play"></div>
+          <div class="loom-placeholder-text">PASTE LOOM URL</div>
+        </div>
+        <div class="loom-meta">
+          <div class="loom-title">Project Title Here</div>
+          <div class="loom-desc">SHORT DESC OF WHAT THIS COVERS</div>
+        </div>
+      </div>
+      <div class="loom-card">
+        <div class="loom-placeholder">
+          <div class="loom-play"></div>
+          <div class="loom-placeholder-text">PASTE LOOM URL</div>
+        </div>
+        <div class="loom-meta">
+          <div class="loom-title">Project Title Here</div>
+          <div class="loom-desc">SHORT DESC OF WHAT THIS COVERS</div>
+        </div>
+      </div>
+      <div class="loom-card">
+        <div class="loom-placeholder">
+          <div class="loom-play"></div>
+          <div class="loom-placeholder-text">PASTE LOOM URL</div>
+        </div>
+        <div class="loom-meta">
+          <div class="loom-title">Project Title Here</div>
+          <div class="loom-desc">SHORT DESC OF WHAT THIS COVERS</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- FOOTER -->
+  <footer>
+    <div class="footer-left">
+      SPENCER WOOD &nbsp;·&nbsp; <a href="mailto:woodspe0@gmail.com">woodspe0@gmail.com</a><br>
+      <span style="font-size:7px;">BUILT W/ CLAUDE &nbsp;·&nbsp; REVOPS DASHBOARD 2025</span>
+    </div>
+    <div class="footer-insert">
+      <span class="coin">¢</span>
+      INSERT COIN TO CONTINUE <span class="blink">█</span>
+    </div>
+  </footer>
+</div>
+<script>
+(function() {
+  var score = 0;
+  var eventTimeout = null;
+  var tilesSeen = new Set();
+  var scoreEl = document.getElementById('liveScore');
+  var eventEl = document.getElementById('scoreEvent');
+  function pad(n) {
+    return String(n).padStart(6, '0');
+  }
+  function animateScore(from, to, label) {
+    var steps = 12;
+    var diff = to - from;
+    var step = 0;
+    var interval = setInterval(function() {
+      step++;
+      var val = Math.round(from + (diff * step / steps));
+      scoreEl.textContent = pad(val);
+      if (step >= steps) {
+        clearInterval(interval);
+        scoreEl.textContent = pad(to);
+      }
+    }, 30);
+    scoreEl.classList.add('flash');
+    setTimeout(function() { scoreEl.classList.remove('flash'); }, 400);
+    if (label) {
+      if (eventTimeout) clearTimeout(eventTimeout);
+      eventEl.textContent = '+' + diff + ' ' + label;
+      eventEl.classList.add('show');
+      eventTimeout = setTimeout(function() {
+        eventEl.classList.remove('show');
+      }, 1400);
+    }
+  }
+  function addScore(pts, label) {
+    var prev = score;
+    score += pts;
+    animateScore(prev, score, label);
+  }
+  // Tile hovers — each tile scores once
+  document.querySelectorAll('.tile').forEach(function(tile, i) {
+    tile.addEventListener('mouseenter', function() {
+      if (!tilesSeen.has(i)) {
+        tilesSeen.add(i);
+        addScore(100, 'TILE INSPECTED');
+      }
+    });
+  });
+  // Button / link clicks
+  document.querySelectorAll('.btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      addScore(250, 'ACTION TAKEN');
+    });
+  });
+  // Loom card hovers
+  var loomSeen = false;
+  document.querySelectorAll('.loom-card').forEach(function(card) {
+    card.addEventListener('mouseenter', function() {
+      if (!loomSeen) {
+        loomSeen = true;
+        addScore(150, 'WORK REVIEWED');
+      }
+    });
+  });
+  // Scroll bonus — fires at ~33% and ~66% page depth, once each
+  var scroll33 = false, scroll66 = false;
+  window.addEventListener('scroll', function() {
+    var pct = window.scrollY / (document.body.scrollHeight - window.innerHeight);
+    if (!scroll33 && pct > 0.33) { scroll33 = true; addScore(50, 'SCROLLED DEEP'); }
+    if (!scroll66 && pct > 0.66) { scroll66 = true; addScore(75, 'GOING FURTHER'); }
+  }, { passive: true });
+  // Time on page bonus — 30s and 60s
+  setTimeout(function() { addScore(200, 'STILL HERE?'); }, 30000);
+  setTimeout(function() { addScore(500, 'MAX INTEREST'); }, 60000);
+  // Boot: kick off at a base score after boot delay
+  setTimeout(function() { addScore(10, 'BOOTED'); }, 3400);
+})();
+</script>
+</body>
+</html>
